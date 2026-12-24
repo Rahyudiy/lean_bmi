@@ -12,7 +12,7 @@
 | :--- | :--- |
 | **Nama Lengkap** | Gde Ngurah Yudiantara |
 | **NIM** | 2401010010 |
-| **Program Studi** | Sarjana Sistem Informasi |
+| **Program Studi** | Sistem Informasi 2024 |
 | **Institusi** | Primakara University, Denpasar |
 | **GitHub** | [@Rahyudiy](https://github.com/Rahyudiy) |
 | **Perangkat Uji** | Android — Samsung Galaxy A54 (`SM A546E`) |
