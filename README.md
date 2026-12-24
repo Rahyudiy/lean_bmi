@@ -1,18 +1,20 @@
 <div align="center">
   <img src="assets/images/logo-app.png" width="88" alt="Logo Lean" />
   <h1>Lean — Kalkulator BMI dengan Riwayat</h1>
-  <p>Aplikasi mobile berbasis Flutter & Dart untuk menghitung Indeks Massa Tubuh (BMI), memantau riwayat pengukuran secara permanen, dan melihat klasifikasi berat badan secara cepat dengan antarmuka minimalis.</p>
+  <p>
+    Aplikasi mobile Flutter untuk menghitung Indeks Massa Tubuh (BMI), mengklasifikasikan kategori kesehatan secara otomatis, serta mencatat, memfilter, melihat statistik ringkas, memperbarui, dan menghapus riwayat pengukuran secara persisten di perangkat Android.
+  </p>
 </div>
 
 ---
 
 ## Identitas Mahasiswa
 
-| Informasi | Keterangan |
+| Keterangan | Detail |
 | :--- | :--- |
 | **Nama Lengkap** | Gde Ngurah Yudiantara |
 | **NIM** | 2401010010 |
-| **Program Studi** | Sistem Informasi 2024 |
+| **Program Studi** |  Sistem Informasi |
 | **Institusi** | Primakara University, Denpasar |
 | **GitHub** | [@Rahyudiy](https://github.com/Rahyudiy) |
 | **Perangkat Uji** | Android — Samsung Galaxy A54 (`SM A546E`) |
@@ -21,166 +23,203 @@
 
 ## Fitur Utama
 
-- **Perhitungan BMI Otomatis** — Menghitung skor BMI dari input berat badan (kg) dan tinggi badan (cm) yang dibulatkan hingga 1 angka di belakang koma, lengkap dengan klasifikasi kategori standar.
-- **CRUD Riwayat Lengkap** — Tambah catatan baru, lihat daftar dan detail lengkap, ubah data lama (*form pre-filled* dengan hitung ulang otomatis), serta hapus catatan.
-- **Penyimpanan Lokal Permanen (`shared_preferences`)** — Seluruh catatan disimpan dalam format JSON pada memori perangkat sehingga data tetap aman meskipun aplikasi ditutup paksa (*force close*) dan dibuka kembali.
-- **Validasi Form Ketat** — Menggunakan `Form` (`GlobalKey<FormState>`) dan `TextFormField` dengan `validator`: nama wajib diisi (tidak boleh kosong/spasi), serta berat dan tinggi wajib berupa angka valid lebih dari `0`.
-- **Filter Kategori & Panduan BMI** — Dilengkapi filter chip (`Semua`, `Kurus`, `Normal`, `Gemuk`, `Obesitas`) serta *bottom sheet* **Panduan Kategori BMI** yang responsif.
-- **Status Kosong (*Empty State*) yang Jelas** — Menampilkan pesan **`Belum ada data`** ketika belum ada riwayat tersimpan, serta pesan kontekstual saat filter kategori tidak menemukan data (mis. *"0 dari X catatan"*).
-- **Dialog Konfirmasi Penghapusan** — Setiap aksi hapus menampilkan `AlertDialog` konfirmasi (**Batal** / **Hapus**) untuk mencegah penghapusan tidak sengaja.
-- **Antarmuka Modern (*Airy Blue & Glassmorphism*)** — Menggunakan latar `#F7F9FC` dengan gradasi biru langit lembut (`#CFE2FF` → `#E6F0FF`), efek kaca (`BackdropFilter`), aksen teks/tombol charcoal natural (`#16181D`), *floating bottom dock*, dan tipografi **Plus Jakarta Sans** via `google_fonts`.
+- **Perhitungan & Preview BMI Real-Time**: Menghitung nilai BMI otomatis dengan pembulatan 1 angka di belakang koma serta menampilkan estimasi skor dan badge kategori secara langsung saat mengisi berat dan tinggi badan.
+- **Manajemen Riwayat Lengkap (CRUD)**:
+  - **Create**: Menambahkan catatan BMI baru melalui tombol **Hitung BMI** atau tombol `+` melayang pada *bottom dock*.
+  - **Read**: Menampilkan ringkasan pengukuran terakhir di *Hero Summary Card*, daftar riwayat berbasis `ListView.builder`, serta halaman detail metrik lengkap.
+  - **Update**: Mengubah data pengukuran dari kartu riwayat maupun halaman detail (*pre-filled form*) dengan perhitungan ulang skor dan kategori BMI secara otomatis.
+  - **Delete**: Menghapus catatan riwayat dari kartu daftar atau halaman detail dengan dialog konfirmasi `AlertDialog` (**Batal** / **Hapus**).
+- **Penyimpanan Lokal Persisten (`shared_preferences`)**: Seluruh catatan `BmiRecord` disimpan sebagai array JSON di penyimpanan lokal perangkat sehingga tetap tersedia saat aplikasi ditutup dan dibuka kembali.
+- **Validasi Form & Pemilih Tanggal**: Memakai `Form` (`GlobalKey<FormState>`) dan `TextFormField` dengan `Validators` (nama lengkap tidak boleh kosong/spasi saja; berat dan tinggi badan menerima pemisah `.` atau `,` dan harus angka `> 0`) serta `showDatePicker` untuk tanggal pengukuran.
+- **Filter Kategori, Statistik Ringkas & Panduan BMI**:
+  - Chip filter kategori horizontal (`Semua`, `Kurus`, `Normal`, `Gemuk`, `Obesitas`) lengkap dengan label jumlah catatan dan tombol reset filter.
+  - Tab *floating bottom dock* untuk berpindah antara **Semua Riwayat** dan **Statistik Ringkas** (total pengukuran, rata-rata BMI, dan distribusi per kategori).
+  - *Bottom sheet* **Panduan Kategori BMI** berisi rentang nilai dan keterangan tiap kategori.
+- **Empty State yang Informatif**: Membedakan kondisi saat data benar-benar kosong (menampilkan pesan `"Belum ada data"`) dengan kondisi hasil filter kategori kosong (`"Tidak ada data kategori <Kategori>"` disertai tombol `"Tampilkan Semua"`).
+- **Antarmuka *Airy Blue & Glassmorphism***: Mengusung latar `#F7F9FC`, gradasi biru langit lembut di area atas (`#CFE2FF` → `#E6F0FF`), komponen kartu kaca (`GlassContainer`), tipografi `Plus Jakarta Sans` melalui `google_fonts`, dan aksen charcoal `#16181D`.
 
 ---
 
 ## Rumus & Klasifikasi BMI
 
-$$\text{BMI} = \frac{\text{berat badan (kg)}}{\left(\frac{\text{tinggi badan (cm)}}{100}\right)^2}$$
+Perhitungan Indeks Massa Tubuh mengonversi tinggi badan dari sentimeter ke meter terlebih dahulu, kemudian membulatkan hasil ke 1 angka desimal:
+
+$$
+\text{BMI} = \frac{\text{Berat Badan (kg)}}{\left(\frac{\text{Tinggi Badan (cm)}}{100}\right)^2}
+$$
 
 | Kategori | Rentang Nilai BMI | Aksen Warna Badge |
 | :--- | :--- | :--- |
-| **Kurus** | `< 18.5` | Sky Blue (`#0284C7` / `#E0F2FE`) |
-| **Normal** | `18.5 – 24.9` | Emerald Green (`#15803D` / `#DCFCE7`) |
-| **Gemuk** | `25.0 – 29.9` | Amber (`#B45309` / `#FEF3C7`) |
-| **Obesitas** | `≥ 30.0` | Red (`#B91C1C` / `#FEE2E2`) |
+| **Kurus** | `< 18.5` | Teks `#0284C7` / Latar `#E0F2FE` |
+| **Normal** | `18.5 – 24.9` | Teks `#15803D` / Latar `#DCFCE7` |
+| **Gemuk** | `25.0 – 29.9` | Teks `#B45309` / Latar `#FEF3C7` |
+| **Obesitas** | `≥ 30.0` | Teks `#B91C1C` / Latar `#FEE2E2` |
 
 ---
 
 ## Halaman & Alur Navigasi
 
-Perpindahan antarhalaman menggunakan **`Navigator.push`**, **`Navigator.pushReplacement`**, dan **`Navigator.pop`** dengan pertukaran objek `BmiRecord`.
+Perpindahan antarhalaman menggunakan `MaterialPageRoute` dengan mekanisme `Navigator.pushReplacement` (dari layar pembuka ke halaman utama), `Navigator.push` untuk membuka form atau detail dengan mengirim objek `BmiRecord`, serta `Navigator.pop` untuk mengembalikan objek `BmiRecord` atau `BmiDetailResult` guna menyinkronkan daftar riwayat dan penyimpanan lokal.
 
 | Halaman | File | Fungsi |
 | :--- | :--- | :--- |
-| **Splash Screen** | `lib/screens/splash_screen.dart` | Layar pembuka beridentitas **Lean** sebelum masuk ke halaman utama. |
-| **Daftar Riwayat** | `lib/screens/history_list_screen.dart` | Halaman utama dengan AppBar/heading **Lean**, kartu ringkasan terakhir, *filter chip* kategori, panduan BMI, `ListView.builder`, *empty state*, dan *floating dock*. |
-| **Form Hitung & Ubah** | `lib/screens/bmi_form_screen.dart` | Form dua mode: **Tambah** data baru (`existingRecord == null`) dan **Ubah** data lama (*pre-filled*), lengkap dengan validasi dan `showDatePicker`. |
-| **Detail Riwayat** | `lib/screens/bmi_detail_screen.dart` | Menampilkan skor BMI, badge kategori, nama, tanggal, berat (kg), dan tinggi (cm), beserta tombol **Ubah Data** dan **Hapus Riwayat**. |
+| **Splash Screen** (`SplashScreen`) | `lib/screens/splash_screen.dart` | Layar pembuka dengan identitas aplikasi **Lean**, visual kartu skor BMI bertumpuk, dan tombol **Mulai Sekarang** yang masuk ke `HistoryListScreen` via `Navigator.pushReplacement`. |
+| **Daftar Riwayat** (`HistoryListScreen`) | `lib/screens/history_list_screen.dart` | Halaman utama berisi header **Lean**, ringkasan pengukuran terakhir, *bottom sheet* panduan BMI, chip filter kategori, daftar `ListView.builder` (`BmiHistoryCard`), tab **Statistik Ringkas**, dan *floating bottom dock* dengan tombol `+`. |
+| **Form Hitung & Ubah** (`BmiFormScreen`) | `lib/screens/bmi_form_screen.dart` | Form dua mode: **Hitung BMI Baru** (`existingData == null`) dan **Ubah Data BMI** (`existingData != null`, *pre-filled*), lengkap dengan estimasi skor BMI real-time, validasi input, dan `showDatePicker`. |
+| **Detail Riwayat** (`BmiDetailScreen`) | `lib/screens/bmi_detail_screen.dart` | Menampilkan *hero score card* nilai BMI & badge kategori, rincian data (`Nama`, `Tanggal`, `Berat Badan (kg)`, `Tinggi Badan (cm)`), serta tombol **Ubah Data** dan **Hapus Riwayat** yang langsung tersinkron ke `BmiStorageService`. |
 
 ---
 
 ## Model Data & Penyimpanan Lokal
 
-Data dimodelkan melalui class **`BmiRecord`** di `lib/models/bmi_record.dart` dengan method serialisasi **`toJson()`** dan **`factory BmiRecord.fromJson(Map<String, dynamic> json)`**:
+Data riwayat dimodelkan oleh class **`BmiRecord`** pada file `lib/models/bmi_record.dart`, dilengkapi method `copyWith(...)`, `Map<String, dynamic> toJson()`, dan `factory BmiRecord.fromJson(Map<String, dynamic> json)`.
 
 | Atribut | Tipe Data | Keterangan |
 | :--- | :--- | :--- |
-| `id` | `String` | ID unik catatan (timestamp) |
-| `nama` | `String` | Nama lengkap pengguna |
-| `berat` | `double` | Berat badan dalam satuan kg |
-| `tinggi` | `double` | Tinggi badan dalam satuan cm |
-| `nilaiBmi` | `double` | Skor BMI (1 angka desimal) |
-| `kategori` | `String` | `Kurus`, `Normal`, `Gemuk`, atau `Obesitas` |
-| `tanggal` | `String` | Tanggal pengukuran (mis. `21 Des 2026`) |
+| `id` | `String` | Pengenal unik catatan (berbasis `microsecondsSinceEpoch` saat dibuat) |
+| `name` | `String` | Nama lengkap pengguna yang diukur |
+| `weightKg` | `double` | Berat badan dalam satuan kilogram (kg) |
+| `heightCm` | `double` | Tinggi badan dalam satuan sentimeter (cm) |
+| `date` | `DateTime` | Tanggal pengukuran (disimpan dalam format ISO-8601) |
+| `bmi` | `double` | Nilai skor BMI hasil perhitungan (1 angka di belakang koma) |
+| `category` | `String` | Label kategori BMI (`Kurus`, `Normal`, `Gemuk`, atau `Obesitas`) |
 
-- **Mesin Penyimpanan:** `shared_preferences`
-- **Storage Key:** `'lean_bmi_history_v1'`
-- **Format:** JSON String dari `List>`
+- **Mesin Penyimpanan**: `shared_preferences` melalui service `BmiStorageService` (`lib/services/bmi_storage_service.dart`).
+- **Storage Key**: `'lean_bmi_records_v1'`.
+- **Format**: String JSON array hasil serialisasi `List<BmiRecord>` menggunakan `jsonEncode` dan `jsonDecode`.
 
 ---
 
 ## Arsitektur & Struktur Folder
 
-Proyek menggunakan pola **Layer-First** agar model, logika perhitungan, penyimpanan lokal, komponen UI, dan tampilan layar terpisah rapi:
+Proyek ini menerapkan arsitektur *layer-first separation of concerns* yang memisahkan konstanta & utilitas inti (`core/`), model data (`models/`), layanan persistensi lokal (`services/`), komponen UI modular (`widgets/`), dan tampilan layar (`screens/`).
 
 ```text
 lean_bmi_calc/
 ├── android/
-│   └── app/src/main/
-│       ├── AndroidManifest.xml       # Label aplikasi Android: "Lean"
-│       └── res/mipmap-*/             # Ikon launcher hasil generator
+│   ├── app/src/main/
+│   │   ├── kotlin/com/example/lean_bmi_calc/
+│   │   │   └── MainActivity.kt               # Entry point activity Android
+│   │   ├── res/
+│   │   │   ├── mipmap-anydpi-v26/
+│   │   │   │   └── ic_launcher.xml           # Konfigurasi adaptive icon Android (inset 20%)
+│   │   │   ├── mipmap-*/ic_launcher.png      # Ikon launcher Android berbagai densitas
+│   │   │   └── values/colors.xml             # Warna latar adaptive icon (#FFFFFF)
+│   │   └── AndroidManifest.xml               # Label aplikasi ("Lean") & @mipmap/ic_launcher
+│   └── gradle.properties                     # Konfigurasi JVM & Kotlin compiler (in-process)
 ├── assets/
+│   ├── fonts/                                # Folder font lokal (kosong; font via google_fonts)
 │   └── images/
-│       └── logo-app.png              # Aset logo aplikasi Lean
+│       └── logo-app.png                      # Aset logo aplikasi & sumber ikon launcher
 ├── lib/
 │   ├── core/
 │   │   ├── constants/
-│   │   │   └── app_colors.dart       # Palet warna & warna semantik BMI
+│   │   │   └── app_colors.dart               # Token warna Airy Blue, glassmorphism & badge BMI
 │   │   └── utils/
-│   │       ├── bmi_calculator.dart   # Rumus BMI, pembulatan & klasifikasi
-│   │       └── validators.dart       # Validasi input TextFormField
+│   │       ├── bmi_calculator.dart           # Rumus BMI, klasifikasi, rata-rata & formatter
+│   │       └── validators.dart               # Validator TextFormField nama & angka positif
 │   ├── models/
-│   │   └── bmi_record.dart           # Model BmiRecord (toJson & fromJson)
-│   ├── services/
-│   │   └── bmi_storage_service.dart  # CRUD SharedPreferences (JSON)
-│   ├── widgets/
-│   │   ├── glass_container.dart      # Widget reusable glassmorphism
-│   │   ├── bmi_history_card.dart     # Kartu item riwayat
-│   │   └── delete_confirm_dialog.dart# AlertDialog konfirmasi hapus
+│   │   └── bmi_record.dart                   # Class model BmiRecord dengan toJson & fromJson
 │   ├── screens/
-│   │   ├── splash_screen.dart
-│   │   ├── history_list_screen.dart
-│   │   ├── bmi_form_screen.dart
-│   │   └── bmi_detail_screen.dart
-│   └── main.dart                     # Entry point & ThemeData global
+│   │   ├── bmi_detail_screen.dart            # Halaman detail hasil BMI & aksi Ubah/Hapus
+│   │   ├── bmi_form_screen.dart              # Form Tambah & Ubah data BMI dengan validasi
+│   │   ├── history_list_screen.dart          # Dashboard utama, filter, ListView.builder & stats
+│   │   └── splash_screen.dart                # Layar pembuka aplikasi Lean
+│   ├── services/
+│   │   └── bmi_storage_service.dart          # Operasi CRUD SharedPreferences (JSON)
+│   ├── widgets/
+│   │   ├── ambient_background.dart           # Latar gradasi biru langit lembut di area atas
+│   │   ├── bmi_category_badge.dart           # Pill badge kategori BMI berwarna semantik
+│   │   ├── bmi_history_card.dart             # Kartu riwayat kaca dengan tombol Ubah & Hapus
+│   │   ├── delete_confirm_dialog.dart        # AlertDialog konfirmasi penghapusan data
+│   │   ├── glass_container.dart              # Pembungkus glassmorphism (BackdropFilter) & tombol bulat
+│   │   └── lean_brand_heading.dart           # Lockup ikon & judul brand "Lean"
+│   └── main.dart                             # Root MaterialApp & tema global Plus Jakarta Sans
 ├── test/
-│   └── widget_test.dart              # Skenario widget test end-to-end
-└── pubspec.yaml
+│   └── widget_test.dart                      # Unit test utilitas/service & widget test E2E
+├── analysis_options.yaml                     # Konfigurasi lint Dart/Flutter (flutter_lints)
+├── pubspec.yaml                              # Dependensi, aset logo & konfigurasi launcher icons
+└── README.md                                 # Dokumentasi proyek
 ```
 
 ---
 
 ## Teknologi & Dependensi
 
-- **Framework & Bahasa:** Flutter & Dart (`sdk: ^3.13.3`)
-- **`shared_preferences`** (`^2.5.6`) — Persistensi data riwayat lokal dalam format JSON
-- **`google_fonts`** — Tipografi *Plus Jakarta Sans* di seluruh antarmuka
-- **`cupertino_icons`** (`^1.0.8`) — Ikon tambahan
-- **`flutter_launcher_icons`** *(dev dependency)* — Generator ikon launcher Android dari `assets/images/logo-app.png`
-- **`flutter_lints`** (`^6.0.0`) *(dev dependency)* — Standar analisis kualitas kode Dart/Flutter
+- **Flutter & Dart SDK**: Flutter `3.47.4` (channel stable) / Dart constraint `^3.13.3`
+- **Dependencies (`pubspec.yaml`)**:
+  - `flutter` (SDK): Framework UI lintas platform untuk komponen Material 3.
+  - `cupertino_icons: ^1.0.8`: Set ikon bergaya iOS bawaan Flutter.
+  - `shared_preferences: ^2.5.6`: Penyimpanan key-value lokal persisten untuk data riwayat BMI berformat JSON.
+  - `google_fonts: 8.0.0`: Memuat tipografi `Plus Jakarta Sans` secara dinamis tanpa berkas font `.ttf` lokal.
+- **Dev Dependencies (`pubspec.yaml`)**:
+  - `flutter_test` (SDK): Framework pengujian unit dan widget Flutter.
+  - `flutter_lints: ^6.0.0`: Kumpulan aturan analisis statis yang direkomendasikan Dart/Flutter.
+  - `flutter_launcher_icons: 0.14.0`: Generator otomatis ikon launcher dan *adaptive icon* Android dari `assets/images/logo-app.png`.
 
 ---
 
 ## Cara Menjalankan Proyek
 
 ### 1. Prasyarat
-- Flutter SDK & Dart SDK (`^3.13.3`)
-- Android Studio / Android SDK & perangkat fisik Android (USB Debugging aktif) atau emulator Android
-- Koneksi internet saat pertama kali menjalankan aplikasi (untuk mengunduh dependensi dan font `google_fonts`)
+
+- Flutter SDK (`>= 3.47.4`) dan Dart SDK (`^3.13.3`) terpasang dan tersedia di `PATH`.
+- Android SDK beserta Android Emulator atau perangkat Android fisik dengan *USB Debugging* aktif.
+- JDK yang kompatibel dengan Gradle Android (disarankan mengarahkan `JAVA_HOME` ke JDK 17+ atau JBR Android Studio).
 
 ### 2. Instalasi & Menjalankan Aplikasi
-Masuk ke direktori proyek, lalu jalankan perintah berikut:
 
-```bash
-cd lean_bmi_calc
-flutter pub get
-flutter run
-```
-
-*(Opsional)* Jika mengganti file logo di `assets/images/logo-app.png`, generate ulang ikon launcher Android:
-
-```bash
-dart run flutter_launcher_icons
-```
+1. Masuk ke direktori proyek dan unduh seluruh dependensi:
+   ```powershell
+   flutter pub get
+   ```
+2. *(Opsional, jika mengubah `assets/images/logo-app.png`)* Generate ulang ikon launcher Android:
+   ```powershell
+   dart run flutter_launcher_icons
+   ```
+3. Jalankan aplikasi pada emulator atau perangkat Android yang terhubung:
+   ```powershell
+   flutter run
+   ```
 
 ### 3. Analisis Kode & Pengujian
-```bash
+
+Jalankan pemeriksaan statis dan seluruh *automated tests* dengan perintah:
+
+```powershell
 flutter analyze
 flutter test
 ```
 
-Skenario pada `test/widget_test.dart` mencakup:
-- Tampilan *empty state* `'Belum ada data'` saat penyimpanan kosong
-- Validasi input kosong, huruf, dan angka `0` pada form
-- Penambahan data baru & render di `ListView.builder`
-- Alur ubah data dari `BmiDetailScreen` dengan hitung ulang otomatis
-- Konfirmasi `AlertDialog` hapus (**Batal** dan **Hapus** hingga kosong)
-- Simulasi persistensi `shared_preferences` setelah memuat ulang layar
-- Tampilan *bottom sheet* **Panduan Kategori BMI** tanpa *overflow*
+Ringkasan skenario pengujian yang tersedia pada `test/widget_test.dart`:
+- **Unit Test `BmiCalculator`**: Memverifikasi perhitungan BMI (pembulatan 1 desimal), klasifikasi 4 kategori (`Kurus`, `Normal`, `Gemuk`, `Obesitas`), `averageBmi`, dan `countByCategory`.
+- **Unit Test `Validators`**: Memastikan nama kosong/spasi saja ditolak serta angka desimal positif dengan tanda `.` maupun `,` tervalidasi dengan benar.
+- **Unit Test `BmiStorageService`**: Menguji siklus CRUD (`loadRecords`, `addRecord`, `updateRecord`, `deleteRecord`) menggunakan `SharedPreferences.setMockInitialValues({})`.
+- **Widget Test E2E (`Lean E2E UI Flows`)**:
+  1. Verifikasi *empty state* awal (`Belum ada data`), validasi form kosong dan input invalid/`0`, tambah data (`Andi`, `70` kg, `172` cm → `23.7` `Normal`) pada `ListView.builder`, konsistensi filter kosong (`0 dari 1 catatan` dan tombol `Tampilkan Semua`), edit dari `BmiDetailScreen` (`80` kg → `27.0` `Gemuk`), serta hapus melalui `DeleteConfirmDialog` (`Batal` lalu `Hapus`).
+  2. Simulasi persistensi setelah restart (me-mount ulang `HistoryListScreen` tanpa mereset mock `SharedPreferences`) dan memastikan *bottom sheet* **Panduan Kategori BMI** terbuka tanpa *overflow*.
 
 ### 4. Catatan Troubleshooting (Windows)
-- **Error `JAVA_HOME is set to an invalid directory`:** Arahkan environment variable `JAVA_HOME` ke JDK bawaan Android Studio (`C:\Program Files\Android\Android Studio\jbr`).
-- **Error Kotlin `different roots` (proyek di drive `D:\` dan Pub Cache di `C:\`):** Pastikan `android/gradle.properties` memuat baris berikut:
+
+- **Error `JAVA_HOME` tidak ditemukan / versi Java tidak cocok**: Pastikan variabel lingkungan `JAVA_HOME` mengarah ke instalasi JDK/JBR (misalnya `C:\Program Files\Android\Android Studio\jbr`) sebelum menjalankan `flutter run` atau build Gradle.
+- **Konflik cache Kotlin incremental lintas drive (`C:\` vs `D:\`)**: Proyek ini telah menyertakan konfigurasi berikut di `android/gradle.properties`:
   ```properties
+  org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=4G -XX:ReservedCodeCacheSize=512m -XX:+HeapDumpOnOutOfMemoryError
+  android.useAndroidX=true
+  android.newDsl=false
+  android.builtInKotlin=false
+
   kotlin.incremental=false
   kotlin.compiler.execution.strategy=in-process
   ```
+  Baris `kotlin.incremental=false` dan `kotlin.compiler.execution.strategy=in-process` mencegah kegagalan kompilasi incremental Kotlin ketika direktori proyek berada di drive berbeda dari cache Gradle.
 
 ---
 
 ## Checklist Pemenuhan Ketentuan Tugas
 
 | No | Ketentuan | Status |
-| :---: | :--- | :---: |
+| :- | :--- | :---: |
 | 1 | Dibuat dengan Flutter & Dart dan berjalan di perangkat/emulator Android | ✅ |
 | 2 | Minimal 3 halaman (Daftar, Form Tambah/Ubah, Detail) dengan `Navigator.push` & `Navigator.pop` | ✅ |
 | 3 | Fitur CRUD lengkap (Tambah, Lihat, Ubah, Hapus) | ✅ |

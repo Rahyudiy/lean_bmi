@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+CONTEXT_MCP.md
+mcp-bmi-style-ui.md
+prd_audit_checklist_lean_bmi.md
+revisi-finalisasi.md
+
+Add-Content .gitignore "`nCONTEXT_MCP.md`nmcp-bmi-style-ui.md`nprd_audit_checklist_lean_bmi.md`nrevisi-finalisasi.md"
