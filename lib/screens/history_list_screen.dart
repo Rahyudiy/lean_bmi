@@ -5,6 +5,7 @@ import 'package:lean_bmi_calc/core/utils/bmi_calculator.dart';
 import 'package:lean_bmi_calc/models/bmi_record.dart';
 import 'package:lean_bmi_calc/screens/bmi_detail_screen.dart';
 import 'package:lean_bmi_calc/screens/bmi_form_screen.dart';
+import 'package:lean_bmi_calc/services/bmi_export_service.dart';
 import 'package:lean_bmi_calc/services/bmi_storage_service.dart';
 import 'package:lean_bmi_calc/widgets/ambient_background.dart';
 import 'package:lean_bmi_calc/widgets/bmi_category_badge.dart';
@@ -13,8 +14,11 @@ import 'package:lean_bmi_calc/widgets/delete_confirm_dialog.dart';
 import 'package:lean_bmi_calc/widgets/glass_container.dart';
 import 'package:lean_bmi_calc/widgets/lean_brand_heading.dart';
 
+/// Sorting options available for the BMI measurement history list.
+enum BmiSortOption { newest, oldest, highestBmi, lowestBmi }
+
 /// Main dashboard screen displaying persisted BMI summary, category filters,
-/// measurement history list, quick stats, and floating bottom dock.
+/// search bar, sorting, PDF export, measurement history list, and floating dock.
 class HistoryListScreen extends StatefulWidget {
   const HistoryListScreen({
     super.key,
@@ -36,15 +40,25 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
     'Obesitas',
   ];
 
+  final TextEditingController _searchController = TextEditingController();
+
   List<BmiRecord> _records = [];
   bool _isLoading = true;
   String _selectedFilter = 'Semua';
+  String _searchQuery = '';
+  BmiSortOption _sortOption = BmiSortOption.newest;
   int _dockTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _loadRecords();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadRecords() async {
@@ -56,23 +70,78 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
     });
   }
 
-  List<BmiRecord> get _filteredRecords {
-    if (_selectedFilter == 'Semua') return _records;
-    return _records.where((r) => r.category == _selectedFilter).toList();
+  List<BmiRecord> get _filteredAndSortedRecords {
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = _records.where((record) {
+      final matchesCategory =
+          _selectedFilter == 'Semua' || record.category == _selectedFilter;
+      final matchesSearch =
+          query.isEmpty || record.name.toLowerCase().contains(query);
+      return matchesCategory && matchesSearch;
+    }).toList();
+
+    switch (_sortOption) {
+      case BmiSortOption.newest:
+        return filtered;
+      case BmiSortOption.oldest:
+        return filtered.reversed.toList();
+      case BmiSortOption.highestBmi:
+        filtered.sort((a, b) => b.bmi.compareTo(a.bmi));
+        return filtered;
+      case BmiSortOption.lowestBmi:
+        filtered.sort((a, b) => a.bmi.compareTo(b.bmi));
+        return filtered;
+    }
   }
 
+  bool get _hasActiveQueryOrFilter =>
+      _selectedFilter != 'Semua' ||
+      _searchQuery.trim().isNotEmpty ||
+      _sortOption != BmiSortOption.newest;
+
   String _recordsCountLabel(int filteredCount) {
-    if (_records.isEmpty || _selectedFilter == 'Semua') {
+    if (_records.isEmpty ||
+        (_selectedFilter == 'Semua' && _searchQuery.trim().isEmpty)) {
       return '$filteredCount catatan';
     }
     return '$filteredCount dari ${_records.length} catatan';
   }
 
   void _resetFilters() {
+    _searchController.clear();
     setState(() {
       _selectedFilter = 'Semua';
+      _searchQuery = '';
+      _sortOption = BmiSortOption.newest;
       _dockTabIndex = 0;
     });
+  }
+
+  Future<void> _exportPdf() async {
+    if (_records.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Belum ada data untuk diekspor'),
+          ),
+        );
+      return;
+    }
+
+    try {
+      await BmiExportService.exportHistoryToPdf(_records);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Gagal mengekspor laporan PDF. Coba lagi.'),
+            ),
+          );
+      }
+    }
   }
 
   Future<void> _addRecord() async {
@@ -120,6 +189,44 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
       setState(() {
         _records = updatedList;
       });
+    }
+  }
+
+  Future<void> _dismissRecord(BmiRecord target) async {
+    final originalIndex = _records.indexWhere((r) => r.id == target.id);
+    if (originalIndex == -1) return;
+
+    setState(() {
+      _records = List<BmiRecord>.from(_records)..removeAt(originalIndex);
+    });
+
+    await widget.storageService.deleteRecord(target.id);
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 4),
+        content: Text('Data "${target.name}" dihapus'),
+        action: SnackBarAction(
+          label: 'Urungkan',
+          onPressed: () => _undoDelete(target, originalIndex),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoDelete(BmiRecord deletedRecord, int originalIndex) async {
+    if (!mounted) return;
+    final restored = List<BmiRecord>.from(_records);
+    if (!restored.any((r) => r.id == deletedRecord.id)) {
+      final insertIndex = originalIndex.clamp(0, restored.length);
+      restored.insert(insertIndex, deletedRecord);
+      setState(() {
+        _records = restored;
+      });
+      await widget.storageService.saveRecords(restored);
     }
   }
 
@@ -221,10 +328,23 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
     );
   }
 
+  String _sortLabel(BmiSortOption option) {
+    switch (option) {
+      case BmiSortOption.newest:
+        return 'Terbaru';
+      case BmiSortOption.oldest:
+        return 'Terlama';
+      case BmiSortOption.highestBmi:
+        return 'BMI Tertinggi';
+      case BmiSortOption.lowestBmi:
+        return 'BMI Terendah';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final latestRecord = _records.isNotEmpty ? _records.first : null;
-    final filtered = _filteredRecords;
+    final filtered = _filteredAndSortedRecords;
 
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
@@ -248,9 +368,15 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
                           ),
                         ),
                         GlassCircleButton(
-                          icon: _selectedFilter == 'Semua'
-                              ? Icons.tune_rounded
-                              : Icons.filter_alt_off_rounded,
+                          icon: Icons.picture_as_pdf_rounded,
+                          tooltip: 'Ekspor Laporan PDF',
+                          onPressed: _exportPdf,
+                        ),
+                        const SizedBox(width: 8),
+                        GlassCircleButton(
+                          icon: _hasActiveQueryOrFilter
+                              ? Icons.filter_alt_off_rounded
+                              : Icons.tune_rounded,
                           tooltip: 'Reset Filter',
                           onPressed: _resetFilters,
                         ),
@@ -356,6 +482,115 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GlassContainer(
+                    height: 48,
+                    borderRadius: BorderRadius.circular(18),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (value) =>
+                          setState(() => _searchQuery = value),
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.charcoal,
+                      ),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama...',
+                        hintStyle: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.textMuted,
+                        ),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                tooltip: 'Hapus pencarian',
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: AppColors.textSecondary,
+                                ),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GlassContainer(
+                  width: 48,
+                  height: 48,
+                  borderRadius: BorderRadius.circular(18),
+                  child: PopupMenuButton<BmiSortOption>(
+                    tooltip: 'Urutkan (${_sortLabel(_sortOption)})',
+                    initialValue: _sortOption,
+                    color: AppColors.surfacePure,
+                    surfaceTintColor: AppColors.surfacePure,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(color: AppColors.glassBorder, width: 1.2),
+                    ),
+                    onSelected: (option) =>
+                        setState(() => _sortOption = option),
+                    itemBuilder: (context) => [
+                      for (final option in BmiSortOption.values)
+                        PopupMenuItem<BmiSortOption>(
+                          value: option,
+                          child: Row(
+                            children: [
+                              Icon(
+                                _sortOption == option
+                                    ? Icons.check_rounded
+                                    : Icons.sort_rounded,
+                                size: 17,
+                                color: _sortOption == option
+                                    ? AppColors.periwinkleStart
+                                    : AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                _sortLabel(option),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: _sortOption == option
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: AppColors.charcoal,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: const Center(
+                      child: Icon(
+                        Icons.swap_vert_rounded,
+                        size: 22,
+                        color: AppColors.charcoal,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           SizedBox(
             height: 42,
             child: ListView.separated(
@@ -385,6 +620,7 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
               padding: const EdgeInsets.fromLTRB(20, 2, 20, 112),
               child: _EmptyFilterState(
                 category: _selectedFilter,
+                searchQuery: _searchQuery.trim(),
                 onReset: _resetFilters,
               ),
             )
@@ -400,11 +636,43 @@ class _HistoryListScreenState extends State<HistoryListScreen> {
                   padding: EdgeInsets.only(
                     bottom: index == filtered.length - 1 ? 0 : 14,
                   ),
-                  child: BmiHistoryCard(
-                    record: record,
-                    onTap: () => _openDetail(record),
-                    onEdit: () => _editRecord(record),
-                    onDelete: () => _deleteRecord(record),
+                  child: Dismissible(
+                    key: ValueKey(record.id),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.obeseFill,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      alignment: Alignment.centerRight,
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.obeseText,
+                            size: 20,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'Hapus',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.obeseText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    onDismissed: (_) => _dismissRecord(record),
+                    child: BmiHistoryCard(
+                      record: record,
+                      onTap: () => _openDetail(record),
+                      onEdit: () => _editRecord(record),
+                      onDelete: () => _deleteRecord(record),
+                    ),
                   ),
                 );
               },
@@ -734,14 +1002,25 @@ class _EmptyGlassState extends StatelessWidget {
 class _EmptyFilterState extends StatelessWidget {
   const _EmptyFilterState({
     required this.category,
+    required this.searchQuery,
     required this.onReset,
   });
 
   final String category;
+  final String searchQuery;
   final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
+    final String title;
+    if (searchQuery.isNotEmpty && category != 'Semua') {
+      title = 'Tidak ada hasil "$searchQuery" di kategori $category';
+    } else if (searchQuery.isNotEmpty) {
+      title = 'Tidak ada data untuk "$searchQuery"';
+    } else {
+      title = 'Tidak ada data kategori $category';
+    }
+
     return GlassContainer(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
       child: Column(
@@ -762,7 +1041,7 @@ class _EmptyFilterState extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Tidak ada data kategori $category',
+            title,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 16,
@@ -772,7 +1051,7 @@ class _EmptyFilterState extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Data tersimpan tidak memiliki catatan pada kategori ini.',
+            'Coba ubah kata kunci pencarian atau filter kategori.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,

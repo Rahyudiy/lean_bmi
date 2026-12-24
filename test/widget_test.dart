@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -8,6 +10,7 @@ import 'package:lean_bmi_calc/core/utils/validators.dart';
 import 'package:lean_bmi_calc/main.dart';
 import 'package:lean_bmi_calc/models/bmi_record.dart';
 import 'package:lean_bmi_calc/screens/history_list_screen.dart';
+import 'package:lean_bmi_calc/services/bmi_export_service.dart';
 import 'package:lean_bmi_calc/services/bmi_storage_service.dart';
 import 'package:lean_bmi_calc/widgets/delete_confirm_dialog.dart';
 
@@ -220,6 +223,7 @@ void main() {
 
         expect(find.text('Detail Pengukuran'), findsOneWidget);
         expect(find.text('23.7'), findsOneWidget);
+        expect(find.text('Bagikan Kartu'), findsOneWidget);
 
         await tester.tap(find.text('Ubah Data'));
         await tester.pumpAndSettle();
@@ -324,6 +328,90 @@ void main() {
 
         expect(find.text('Panduan Kategori BMI'), findsOneWidget);
         expect(find.text('Obesitas'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'supports search, sort, swipe-to-delete with undo, and PDF generation',
+      (tester) async {
+        final records = [
+          BmiRecord(
+            id: 'r1',
+            name: 'Andi',
+            weightKg: 70,
+            heightCm: 172,
+            date: DateTime(2026, 12, 20),
+            bmi: 23.7,
+            category: 'Normal',
+          ),
+          BmiRecord(
+            id: 'r2',
+            name: 'Budi',
+            weightKg: 95,
+            heightCm: 172,
+            date: DateTime(2026, 12, 21),
+            bmi: 32.1,
+            category: 'Obesitas',
+          ),
+        ];
+
+        final pdfBytes = await BmiExportService.buildHistoryPdfBytes(records);
+        expect(pdfBytes.length, greaterThan(100));
+        expect(utf8.decode(pdfBytes.take(5).toList()), '%PDF-');
+
+        await tester.pumpWidget(
+          const MaterialApp(home: HistoryListScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        // Ekspor PDF saat kosong memunculkan SnackBar informatif
+        await tester.tap(find.byTooltip('Ekspor Laporan PDF'));
+        await tester.pump();
+        expect(find.text('Belum ada data untuk diekspor'), findsOneWidget);
+
+        // Simpan 2 catatan lalu muat ulang layar
+        await const BmiStorageService().saveRecords(records);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await tester.pumpWidget(
+          const MaterialApp(home: HistoryListScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        // Search nama
+        await tester.enterText(find.byType(TextField), 'budi');
+        await tester.pumpAndSettle();
+        expect(find.text('1 dari 2 catatan'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Hapus pencarian'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 catatan'), findsOneWidget);
+
+        // Sort BMI Tertinggi -> Budi (32.1) muncul sebelum Andi (23.7)
+        await tester.tap(find.byIcon(Icons.swap_vert_rounded));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('BMI Tertinggi'));
+        await tester.pumpAndSettle();
+
+        final budiTop = tester.getTopLeft(find.text('Budi').last).dy;
+        final andiTop = tester.getTopLeft(find.text('Andi').last).dy;
+        expect(budiTop, lessThan(andiTop));
+
+        // Swipe-to-delete pada item pertama (Budi) + Undo
+        final firstDismissible = find.byType(Dismissible).first;
+        await tester.ensureVisible(firstDismissible);
+        await tester.pumpAndSettle();
+        await tester.drag(firstDismissible, const Offset(-500, 0));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Data "Budi" dihapus'), findsOneWidget);
+        expect(find.text('Urungkan'), findsOneWidget);
+
+        await tester.tap(find.text('Urungkan'));
+        await tester.pumpAndSettle();
+
+        final restored = await const BmiStorageService().loadRecords();
+        expect(restored.length, 2);
       },
     );
   });
